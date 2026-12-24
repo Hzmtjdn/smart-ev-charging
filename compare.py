@@ -1,38 +1,23 @@
-"""Genetic algorithm that tunes the fuzzy settings (takes several minutes)."""
-import multiprocessing as mp
+"""Run this to reproduce the results table (100 unseen days)."""
 import numpy as np
 import ev_sim
-from fuzzy_controller import make_fuzzy_controller, NAMES, HAND
+from forecaster import Forecaster
+from fuzzy_controller import make_fuzzy_controller, HAND, GA_BEST
 
-LIMITS = [(.3, .8), (.85, 1.2), (33, 41), (42, 46), (.01, .4), (.2, .9), (0, 4)]
-LO = np.array([a for a, _ in LIMITS])
-HI = np.array([b for _, b in LIMITS])
-
-
-def score(L):
-    return (L["finished"] - 0.3 * L["unmet"] - 0.5 * L["turned_away"]
-            + 0.02 * L["energy_kwh"] - 2 * max(0, max(L["max_temp"]) - 45.05))
-
-
-def fitness(v):
-    return np.mean([score(ev_sim.run(make_fuzzy_controller(v), s)) for s in range(11, 23)])
-
-
-if __name__ == "__main__":
-    r = np.random.default_rng(0)
-    pop = [np.array(HAND)] + [r.uniform(LO, HI) for _ in range(19)]
-    with mp.Pool() as pool:
-        for gen in range(12):
-            fit = pool.map(fitness, pop)
-            order = np.argsort(fit)[::-1]
-            pop = [pop[i] for i in order]
-            print(f"Generation {gen + 1}: best score {fit[order[0]]:.2f}", flush=True)
-            new = pop[:4]
-            while len(new) < 20:
-                a, b = r.integers(0, 10, 3).min(), r.integers(0, 10, 3).min()
-                mix = r.random(len(LO))
-                child = mix * pop[a] + (1 - mix) * pop[b]
-                child += (r.random(len(LO)) < 0.2) * r.normal(0, 0.1 * (HI - LO))
-                new.append(np.clip(child, LO, HI))
-            pop = new
-    print({n: round(float(v), 3) for n, v in zip(NAMES, pop[0])})
+f = Forecaster()
+print(f"60-min forecast error: network {f.mae:.1f} kW, same-as-now {f.naive_mae:.1f} kW")
+cases = {
+    "Equal sharing": lambda: ev_sim.equal_share,
+    "Fuzzy hand-set": lambda: make_fuzzy_controller(HAND),
+    "Fuzzy + GA": lambda: make_fuzzy_controller(GA_BEST),
+    "Fuzzy + GA + ANN": lambda: make_fuzzy_controller(GA_BEST, f),
+}
+print(f"{'Controller':18}{'finished':>9}{'unmet':>8}{'away':>7}{'maxT':>7}{'kWh':>8}")
+for name, make in cases.items():
+    rows = []
+    for seed in range(2000, 2100):
+        L = ev_sim.run(make(), seed)
+        rows.append([L["finished"], L["unmet"], L["turned_away"],
+                     max(L["max_temp"]), L["energy_kwh"]])
+    a = np.mean(rows, axis=0)
+    print(f"{name:18}{a[0]:9.2f}{a[1]:8.2f}{a[2]:7.2f}{a[3]:7.1f}{a[4]:8.1f}")
