@@ -5,7 +5,7 @@ from ev_sim import (N_CHARGERS, P_CHARGER_MAX, EFFICIENCY, T_AIR, T_LIMIT,
 
 NAMES = ["easy", "hard", "temp_warm", "temp_hot", "w_hopeless", "w_easy", "rush_boost"]
 HAND = [0.6, 1.0, 38.0, 44.0, 0.15, 0.5, 1.0]
-GA_BEST = [0.647, 1.101, 36.393, 45.598, 0.01, 0.802, 1.73]
+GA_BEST = [0.692, 1.088, 35.5, 44.748, 0.046, 0.897, 3.103]
 
 
 def falling(x, b, c):
